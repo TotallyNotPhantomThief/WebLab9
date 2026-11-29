@@ -21,8 +21,21 @@ if(Number.isInteger(id) && id > 0 && String(id) === raw){
 }
 return null;
 }
+function handleDbError(err, res, next) {
+  if (err instanceof mongoose.Error.ValidationError) {
+    const details = Object.values(err.errors).map((e) => e.message);
+    return res.status(400).json({ error: 'Validation failed', details });
+  }
+  if (err instanceof mongoose.Error.CastError) {
+    return res.status(400).json({ error: `Invalid value for ${err.path}: ${err.value}` });
+  }
+  if (err.code === 11000) {
+    const fields = Object.keys(err.keyPattern ?? {}).join(' and ');
+    return res.status(409).json({ error: `A document with the same ${fields} already exists` });
+  }
+  next(err);
+}
 const duplicateMsg = "A book cannot be copied.";
-
 app.get('/api/books',async(req,res)=>{
     const {genre,read,q,sort,order,limit,page} = req.query;
     for(const value of Object.values(req.query)){
@@ -186,11 +199,79 @@ res.json(
 });
 app.get('/api/crash', async(req,res) =>{
     throw new Error('test');
+});  
+app.get('/api/authors', async (req, res, next) => {
+  try {
+    const authors = await Author.find().sort({ name: 1 });
+    res.json(authors);
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+ });
+app.get('/api/authors/:id', async (req, res, next) => {
+  try {
+    const author = await Author.findById(req.params.id);
+    if (!author) {
+      return res.status(404).json({ error: `No author with id ${req.params.id}` });
+    }
+    res.json(author);
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
 });
+
+
+app.post('/api/authors', async (req, res, next) => {
+  try {
+    const { name, born } = req.body ?? {};
+    const author = await Author.create({ name, born });
+    res.status(201).location(`/api/authors/${author.id}`).json(author);
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+});
+app.patch('/api/authors/:id', async (req, res, next) => {
+  try {
+    const author = await Author.findById(req.params.id);
+    if (!author) {
+      return res.status(404).json({ error: `No author with id ${req.params.id}` });
+    }
+const { name, born } = req.body ?? {};
+if (name !== undefined) author.name = name;
+if (born !== undefined) author.born = born;
+ await author.save(); 
+ res.json(author);
+} catch (err) {
+ handleDbError(err, res, next);
+}
+});
+
+
+app.delete('/api/authors/:id', async (req, res, next) => {
+  try {
+    const author = await Author.findById(req.params.id);
+    if (!author) {
+      return res.status(404).json({ error: `No author with id ${req.params.id}` });
+    }
+
+
+    const hasBooks = await Book.exists({ author: author._id });
+    if (hasBooks) {
+      return res.status(409).json({
+        error: 'Cannot delete an author who still has books. Delete or reassign their books first',
+      });
+    }
+
+    await author.deleteOne();
+    res.status(204).end();
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+});
+
 app.use('/api', (req,res) =>{
     res.status(404).json({error: 'Not found'});
 });
-
 app.use((err,req,res,next) =>{
     if(err.type === 'entity.parse.failed'){
         return res.status(400).json({error: "Invalid json"});
