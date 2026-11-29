@@ -1,5 +1,7 @@
 import express from "express";
 import cors from "cors";
+import Author from './models/Author.js';
+import Book from './models/Book.js';
 import { validateBook,genres } from "./validate.js";
 import mongoose from 'mongoose';
 import { getAllBooks,getBookById,addBook,updateBook,deleteBook,compareBooks } from "./bookStore.js";
@@ -209,4 +211,22 @@ async function start() {
         console.log(`Server listening on port ${PORT}`);
     });
 }
+async function start() {
+  try {
+    await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 });
+    console.log('Connected to MongoDB');
+
+   
+    await Promise.all([Author.init(), Book.init()]);
+    console.log('Indexes ready');
+  } catch (err) {
+    console.error(`Could not start: MongoDB at ${MONGODB_URI} failed (${err.message})`);
+    process.exit(1);
+  }
+
+  app.listen(PORT, () => {
+    console.log(`Server listening on http://localhost:${PORT}`);
+  });
+}
+
 start();
