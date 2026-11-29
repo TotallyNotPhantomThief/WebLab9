@@ -2,14 +2,13 @@ import express from "express";
 import cors from "cors";
 import Author from './models/Author.js';
 import Book from './models/Book.js';
-import { genres } from "./validate.js";
 import mongoose from 'mongoose';
 import { getAllBooks} from "./bookStore.js";
 const app = express();
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/readinglist';
-app.use(cors({ origin: CLIENT_ORIGIN }));
+app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count'] }));
 app.use(express.json());
 app.listen(PORT, () => {
   console.log(`Server listening on http://localhost:${PORT}`);
@@ -30,6 +29,10 @@ function handleDbError(err, res, next) {
 }
 
 const BOOK_FIELDS = ['title', 'author', 'year', 'genre', 'read', 'rating', 'tags'];
+const SORT_FIELDS = ['title', 'year', 'rating', 'createdAt'];
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 const orDefault = (value, fallback) => (value === undefined ? fallback : value);
 async function authorProblem(authorId) {
   if (
@@ -40,71 +43,81 @@ async function authorProblem(authorId) {
   }
   return null;
 }
-app.get('/api/books',async(req,res)=>{
-    const {genre,read,q,sort,order,limit,page} = req.query;
-    for(const value of Object.values(req.query)){
-     if(typeof value !== 'string'){
-        return res.status(400).json({error : 'query cannot be repeated'});
-     }
+app.get('/api/books', async (req, res, next) => {
+  try {
+    
+    for (const value of Object.values(req.query)) {
+      if (typeof value !== 'string') {
+        return res.status(400).json({ error: 'query parameters must not be repeated' });
+      }
     }
-    if(genre !== undefined && !genres.includes(genre)){
-        return res.status(400).json({error : `Genre must be one of : ${genres.join(',')}`});
+
+    const { genre, read, author, tag, q } = req.query;
+    const sort = req.query.sort ?? 'createdAt';
+    const order = req.query.order ?? 'asc';
+
+    if (genre !== undefined && !GENRES.includes(genre)) {
+      return res.status(400).json({ error: `genre must be one of: ${GENRES.join(', ')}` });
     }
     if (read !== undefined && read !== 'true' && read !== 'false') {
-    return res.status(400).json({ error: 'read must be true or false' });
-  }
-   const sortBy = sort ?? 'id';
-   if(!['id','title','author','yeaar','rating'].includes(sortBy)){
-    return res.status(400).json({error: "Sorting must be done correctly."});
-   }
-
-   const sortOrder = sort ?? 'asc';
-   if(sortOrder == 'asc' && sortOrder == 'desc'){
-    return res.status(400).json({error: "Sorting either asc or desc"});
-   }
-   let pageSize =  50;
-   if(limit !== undefined){
-    pageSize = Number(limit);
-    if(!Number.isInteger(pageSize)  || limit < 1 || limit > 50){
-        return res.status(400).json({error:"Limit is between 1 and 50" });
+      return res.status(400).json({ error: 'read must be true or false' });
     }
- }
- let pageNumber = 1;
- if(page !== undefined){
-    pageNumber = Number(page);
-    if(!Number.isInteger(pageNumber) || pageNumber < 1){
-        return res.status(400).json({error: "Page cannot be smaller than 1"});
+    if (author !== undefined && !mongoose.isObjectIdOrHexString(author)) {
+      return res.status(400).json({ error: 'author must be a valid author id' });
     }
- }
+    if (tag !== undefined && tag.trim() === '') {
+      return res.status(400).json({ error: 'tag must not be empty' });
+    }
+    if (!SORT_FIELDS.includes(sort)) {
+      return res.status(400).json({ error: `sort must be one of: ${SORT_FIELDS.join(', ')}` });
+    }
+    if (order !== 'asc' && order !== 'desc') {
+      return res.status(400).json({ error: 'order must be asc or desc' });
+    }
 
- let result = await getAllBooks();
- if (genre !== undefined) {
-    result = result.filter((b) => b.genre === genre);
+    let limit = 10;
+    if (req.query.limit !== undefined) {
+      limit = Number(req.query.limit);
+      if (!/^\d+$/.test(req.query.limit) || limit < 1 || limit > 50) {
+        return res.status(400).json({ error: 'limit must be an integer from 1 to 50' });
+      }
+    }
+
+    let page = 1;
+    if (req.query.page !== undefined) {
+      page = Number(req.query.page);
+      if (!/^[1-9]\d*$/.test(req.query.page)) {
+        return res.status(400).json({ error: 'page must be a positive integer' });
+      }
+    }
+    const filter = {};
+    if (genre !== undefined) filter.genre = genre;
+    if (read !== undefined) filter.read = read === 'true';
+    if (author !== undefined) filter.author = author;
+    if (tag !== undefined) filter.tags = tag.trim().toLowerCase();
+    if (q !== undefined && q.trim() !== '') {
+      filter.title = new RegExp(escapeRegExp(q.trim()), 'i');
+    }
+    const direction = order === 'desc' ? -1 : 1;
+    const [books, total] = await Promise.all([
+      Book.find(filter)
+        .collation({ locale: 'en', strength: 2 })
+        .sort({ [sort]: direction, _id: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate('author', 'name'),
+      Book.countDocuments(filter),
+    ]);
+
+    res.set('X-Total-Count', String(total));
+    res.json(books);
+  } catch (err) {
+    handleDbError(err, res, next);
   }
-  if (read !== undefined) {
-    result = result.filter((b) => b.read === (read === 'true'));
-  }
-  if (q !== undefined && q.trim() !== '') {
-    const text = q.trim().toLowerCase();
-    result = result.filter(
-      (b) => b.title.toLowerCase().includes(text) || b.author.toLowerCase().includes(text)
-    );
-  }
- const direction = sortOrder === 'desc' ? -1 : 1;
- result = [...result].sort((a,b) => {
- if (sortBy === 'rating'){
-    if(a.rating === null && b.rating === null) return 0;
-    if(a.rating === null) return 1;
-    if(b.rating === null) return -1;
- }
- if(typeof a[sortBy] === 'string'){
-    return a[sortBy].localeCompare(b[sortBy])* direction;
- }
- return (a[sortBy] - b[sortBy]) * direction; 
- });
+});
 const start  = (pageNumber - 1) * pageSize;
 res.json(result.slice(start,start + pageSize));
-});
+
 
 app.get('/api/stats', async (req,res)=>{
 const booklist = await getAllBooks();

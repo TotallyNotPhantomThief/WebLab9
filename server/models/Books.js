@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { transformJSON } from './Author.js';
 
-const GENRES = ['fiction', 'non-fiction', 'science', 'history', 'fantasy', 'other'];
+export const GENRES = ['fiction', 'non-fiction', 'science', 'history', 'fantasy', 'other'];
 
 const currentYear = () => new Date().getFullYear();
 
