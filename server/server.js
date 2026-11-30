@@ -3,7 +3,6 @@ import cors from "cors";
 import Author from './models/Author.js';
 import Book from './models/Book.js';
 import mongoose from 'mongoose';
-import { getAllBooks} from "./bookStore.js";
 const app = express();
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -117,6 +116,9 @@ app.get('/api/books', async (req, res, next) => {
 });
 const start  = (pageNumber - 1) * pageSize;
 res.json(result.slice(start,start + pageSize));
+
+
+
 
 
 app.get('/api/stats', async (req,res)=>{
@@ -308,6 +310,38 @@ app.delete('/api/books/:id', async (req, res, next) => {
       return res.status(404).json({ error: `No book with id ${req.params.id}` });
     }
     res.status(204).end();
+  } catch (err) {
+    handleDbError(err, res, next);
+  }
+});
+
+
+app.get('/api/stats', async (req, res, next) => {
+  try {
+  
+    const books = await Book.find().select('genre read rating').lean();
+
+    const read = books.filter((b) => b.read).length;
+    const rated = books.filter((b) => b.rating !== null && b.rating !== undefined);
+
+    const averageRating =
+      rated.length === 0
+        ? null
+        : Math.round((rated.reduce((sum, b) => sum + b.rating, 0) / rated.length) * 10) / 10;
+
+    
+    const byGenre = books.reduce(
+      (acc, b) => ({ ...acc, [b.genre]: (acc[b.genre] || 0) + 1 }),
+      {}
+    );
+
+    res.json({
+      total: books.length,
+      read,
+      unread: books.length - read,
+      averageRating,
+      byGenre,
+    });
   } catch (err) {
     handleDbError(err, res, next);
   }
