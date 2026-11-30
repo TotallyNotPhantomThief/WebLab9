@@ -371,6 +371,27 @@ async function start() {
         console.log(`Server listening on port ${PORT}`);
     });
 }
+
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Request body is not valid JSON' });
+  }
+
+  console.error(err);
+  res.status(500).json({ error: 'Something went wrong' });
+});
+
+
+
+
 async function start() {
   try {
     await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 });
