@@ -7,7 +7,8 @@ export default function BookList({ books, loading, error, busy, onToggleRead, on
     <ul>
       {books.map((book) => (
         <li key={book.id}>
-          <strong>{book.title}</strong> by {book.author} ({book.year}) - {book.genre}
+          <strong>{book.title}</strong> by {book.author?.name} ({book.year}) - {book.genre}
+          {book.tags.length > 0 && <span> | Tags: {book.tags.join(', ')}</span>}
 
           <label>
             <input
