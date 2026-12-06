@@ -3,9 +3,10 @@ export function transformJSON(doc,ret){
     ret.id = ret._.id.toString();
     delete ret._id;
     delete ret.__v;
+    delete ret.passwordHash;
     return ret;
 }
-const currentYear = () => new Date().getFullYear;
+const currentYear = () => new Date().getFullYear();
 const authorSchema = new mongoose.Schema(
 {
   name: {
@@ -30,7 +31,7 @@ const authorSchema = new mongoose.Schema(
 {
     timestamps: true,
     strict: true,
-    toJSONS: {transform: transformJSON},
+    toJSON: { transform: transformJSON },
 }
 );
 export default mongoose.model('Author', authorSchema);
