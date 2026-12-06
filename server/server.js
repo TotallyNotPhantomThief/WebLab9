@@ -100,7 +100,7 @@ app.get('/api/books', async (req, res, next) => {
         return res.status(400).json({ error: 'page must be a positive integer' });
       }
     }
-    const filter = {};
+    const filter = {owner: req.user._id};
     if (genre !== undefined) filter.genre = genre;
     if (read !== undefined) filter.read = read === 'true';
     if (author !== undefined) filter.author = author;
@@ -176,7 +176,7 @@ app.get('/api/authors', async (req, res, next) => {
   }
  });
 
-app.use('/api/me',requireAuth);
+app.use(['/api/me', '/api/books', '/api/authors', '/api/stats'], requireAuth);
 app.get('/api/me', (req,res) =>{
     res.json(req.user);
 });
@@ -202,7 +202,7 @@ app.post('/api/authors', async (req, res, next) => {
     handleDbError(err, res, next);
   }
 });
-app.patch('/api/authors/:id', validateID, async (req, res, next) => {
+app.patch('/api/authors/:id',requireRole('admin') ,validateID, async (req, res, next) => {
   try {
     const author = await Author.findById(req.params.id);
     if (!author) {
@@ -219,7 +219,7 @@ if (born !== undefined) author.born = born;
 });
 
 
-app.delete('/api/authors/:id', validateID, async (req, res, next) => {
+app.delete('/api/authors/:id',requireRole('admin'), validateID, async (req, res, next) => {
   try {
     const author = await Author.findById(req.params.id);
     if (!author) {
@@ -245,7 +245,7 @@ app.delete('/api/authors/:id', validateID, async (req, res, next) => {
 
 app.get('/api/books/:id', validateID, async (req, res, next) => {
   try {
-    const book = await Book.findById(req.params.id).populate('author', 'name');
+    const book = await Book.findOne({ _id: req.params.id, owner: req.user._id }).populate('author', 'name');
     if (!book) {
       return res.status(404).json({ error: `No book with id ${req.params.id}` });
     }
@@ -276,7 +276,7 @@ app.post('/api/books', async (req, res, next) => {
 
 app.put('/api/books/:id', validateID, async (req, res, next) => {
   try {
-    const book = await Book.findById(req.params.id);
+    const book = await Book.findOne({ _id: req.params.id, owner: req.user._id });
     if (!book) {
       return res.status(404).json({ error: `No book with id ${req.params.id}` });
     }
@@ -307,7 +307,7 @@ app.put('/api/books/:id', validateID, async (req, res, next) => {
 
 app.patch('/api/books/:id', validateID, async (req, res, next) => {
   try {
-    const book = await Book.findById(req.params.id);
+    const book = await Book.findOne({ _id: req.params.id, owner: req.user._id });
     if (!book) {
       return res.status(404).json({ error: `No book with id ${req.params.id}` });
     }
@@ -334,7 +334,7 @@ app.patch('/api/books/:id', validateID, async (req, res, next) => {
 
 app.delete('/api/books/:id', validateID, async (req, res, next) => {
   try {
-    const book = await Book.findByIdAndDelete(req.params.id);
+    const book = await Book.findOneAndDelete({ _id: req.params.id, owner: req.user._id });
     if (!book) {
       return res.status(404).json({ error: `No book with id ${req.params.id}` });
     }
@@ -348,7 +348,7 @@ app.delete('/api/books/:id', validateID, async (req, res, next) => {
 app.get('/api/stats', async (req, res, next) => {
   try {
   
-    const books = await Book.find().select('genre read rating').lean();
+    const books = await Book.find({ owner: req.user._id }).select('genre read rating').lean();
 
     const read = books.filter((b) => b.read).length;
     const rated = books.filter((b) => b.rating !== null && b.rating !== undefined);
