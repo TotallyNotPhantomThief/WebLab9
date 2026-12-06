@@ -1,17 +1,20 @@
 import express from "express";
 import cors from "cors";
 import Author from './models/Author.js';
-import Book from './models/Book.js';
+import Book from './models/Books.js';
 import mongoose from 'mongoose';
 const app = express();
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/readinglist';
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret || jwtSecret.length < 32) {
+  console.error('JWT_SECRET is not set or too short');
+  process.exit(1);
+}
+
 app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count'] }));
 app.use(express.json());
-app.listen(PORT, () => {
-  console.log(`Server listening on http://localhost:${PORT}`);
-});
 function handleDbError(err, res, next) {
   if (err instanceof mongoose.Error.ValidationError) {
     const details = Object.values(err.errors).map((e) => e.message);
@@ -114,12 +117,6 @@ app.get('/api/books', async (req, res, next) => {
     handleDbError(err, res, next);
   }
 });
-const start  = (pageNumber - 1) * pageSize;
-res.json(result.slice(start,start + pageSize));
-
-
-
-
 
 app.get('/api/stats', async (req,res)=>{
 const booklist = await getAllBooks();
@@ -359,45 +356,12 @@ console.error(err);
 res.status(500).json({error: "Somting went wrong"});
 });
 
-async function start() {
-    try{
-        await mongoose.connect(MONGODB_URI,{serverSelectionTimeoutMS: 3000});
-        console.log('Connected to MongoDB');
-    } catch (err){
-        console.error(`Could not connect to MongoDB at ${MONGODB_URI}: ${err.message}`);
-        process.exit(1);
-    }
-    app.listen(PORT, ()=>{
-        console.log(`Server listening on port ${PORT}`);
-    });
-}
-
-app.use('/api', (req, res) => {
-  res.status(404).json({ error: 'Not found' });
-});
-
-app.use((err, req, res, next) => {
-  if (res.headersSent) {
-    return next(err);
-  }
-
-  if (err.type === 'entity.parse.failed') {
-    return res.status(400).json({ error: 'Request body is not valid JSON' });
-  }
-
-  console.error(err);
-  res.status(500).json({ error: 'Something went wrong' });
-});
-
-
 
 
 async function start() {
   try {
     await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 });
     console.log('Connected to MongoDB');
-
-   
     await Promise.all([Author.init(), Book.init()]);
     console.log('Indexes ready');
   } catch (err) {
