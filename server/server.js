@@ -3,6 +3,8 @@ import cors from "cors";
 import Author from './models/Author.js';
 import Book from './models/Books.js';
 import mongoose from 'mongoose';
+import {validateID} from './middleware/validateID.js';
+import { requestLogger } from './middleware/logger.js';
 const app = express();
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -12,7 +14,7 @@ if (!jwtSecret || jwtSecret.length < 32) {
   console.error('JWT_SECRET is not set or too short');
   process.exit(1);
 }
-
+app.use(requestLogger);
 app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count'] }));
 app.use(express.json());
 function handleDbError(err, res, next) {
@@ -148,7 +150,7 @@ app.get('/api/authors', async (req, res, next) => {
     handleDbError(err, res, next);
   }
  });
-app.get('/api/authors/:id', async (req, res, next) => {
+app.get('/api/authors/:id', validateID, async (req, res, next) => {
   try {
     const author = await Author.findById(req.params.id);
     if (!author) {
@@ -170,7 +172,7 @@ app.post('/api/authors', async (req, res, next) => {
     handleDbError(err, res, next);
   }
 });
-app.patch('/api/authors/:id', async (req, res, next) => {
+app.patch('/api/authors/:id', validateID, async (req, res, next) => {
   try {
     const author = await Author.findById(req.params.id);
     if (!author) {
@@ -187,7 +189,7 @@ if (born !== undefined) author.born = born;
 });
 
 
-app.delete('/api/authors/:id', async (req, res, next) => {
+app.delete('/api/authors/:id', validateID, async (req, res, next) => {
   try {
     const author = await Author.findById(req.params.id);
     if (!author) {
@@ -211,7 +213,7 @@ app.delete('/api/authors/:id', async (req, res, next) => {
 
 
 
-app.get('/api/books/:id', async (req, res, next) => {
+app.get('/api/books/:id', validateID, async (req, res, next) => {
   try {
     const book = await Book.findById(req.params.id).populate('author', 'name');
     if (!book) {
@@ -242,7 +244,7 @@ app.post('/api/books', async (req, res, next) => {
 });
 
 
-app.put('/api/books/:id', async (req, res, next) => {
+app.put('/api/books/:id', validateID, async (req, res, next) => {
   try {
     const book = await Book.findById(req.params.id);
     if (!book) {
@@ -273,7 +275,7 @@ app.put('/api/books/:id', async (req, res, next) => {
   }
 });
 
-app.patch('/api/books/:id', async (req, res, next) => {
+app.patch('/api/books/:id', validateID, async (req, res, next) => {
   try {
     const book = await Book.findById(req.params.id);
     if (!book) {
@@ -300,7 +302,7 @@ app.patch('/api/books/:id', async (req, res, next) => {
 });
 
 
-app.delete('/api/books/:id', async (req, res, next) => {
+app.delete('/api/books/:id', validateID, async (req, res, next) => {
   try {
     const book = await Book.findByIdAndDelete(req.params.id);
     if (!book) {
