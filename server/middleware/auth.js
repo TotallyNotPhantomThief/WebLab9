@@ -38,3 +38,9 @@ export function requireRole(...roles){
         next();
     };  
 }
+export function signToken(user){
+    return jwt.sign( {sub: user.id, role: user.role},
+        process.env.JWT_SECRET,
+        {algorithm: 'HS256', expiresIn: process.env.JWT_EXPIRES_IN || '1h'}
+    )
+}

@@ -5,6 +5,10 @@ import Book from './models/Books.js';
 import mongoose from 'mongoose';
 import {validateID} from './middleware/validateID.js';
 import { requestLogger } from './middleware/logger.js';
+import bcrypt from 'bcrypt';
+import User from './models/User.js';
+import{GENRES} from './models/Books.js';
+import { requireAuth, requireRole, signToken } from './middleware/auth.js';
 const app = express();
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -14,6 +18,8 @@ if (!jwtSecret || jwtSecret.length < 32) {
   console.error('JWT_SECRET is not set or too short');
   process.exit(1);
 }
+const BCRYPT_COST = 12;
+const DUMMY_HASH = await bcrypt.hash('dummy', BCRYPT_COST);
 app.use(requestLogger);
 app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count'] }));
 app.use(express.json());
@@ -120,28 +126,47 @@ app.get('/api/books', async (req, res, next) => {
   }
 });
 
-app.get('/api/stats', async (req,res)=>{
-const booklist = await getAllBooks();
-const readOnes = booklist.filter((b) => b.read).length;
-const ratings = bookslist.filter((b)=>b.rating !== null);
-const avarageRate = ratings.lenght === 0 
-? null :  (ratings.reduce((sum,b)=> sum + b.rating,0)) / ratings.lenght;
-const genre = books.reduce(
-    (acc,b) => ({...acc, [b.genre]: (acc[b.genre] || 0) + 1}),
-    {}   
-);
-res.json(
-    {total : booklist.length,
-    read: readOnes,
-    unread: bookslist.lenght - readOnes,
-    avarageRating: avarageRate,
-    byGenre: genre
+app.post('/api/auth/register', async (req,res,next) =>{
+    try{
+        const {email, password} = req.body ?? {};
+        const details = [];
+        if(typeof email !== 'string') details.push('email must be a string');
+        if (typeof password !== 'string') {
+      details.push('password must be a string');
+    }else{
+      if (password.length < 8) details.push('password must be at least 8 characters');
     }
-);
+    if(details.length > 0){
+        return res.status(400).json({error: 'Validation failed', details});
+    }
+const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+const user = await User.create({email, passwordHash});
+res.status(201).json(user);
+}catch(err){
+    handleDbError(err,res,next);
+}
 });
-app.get('/api/crash', async(req,res) =>{
-    throw new Error('test');
-});  
+function invalidLogin(res){
+  res.set('WWW-Authenticate', 'Bearer');
+  return res.status(401).json({error: 'Invalid email or password'});
+}
+app.post('/api/auth/login', async (req,res,next) =>{
+    try{
+        const {email, password} = req.body ?? {};
+        if(typeof email !== 'string' || typeof password !== 'string'){
+          return res.status(400).json({error: 'email and password must be strings'});
+        }
+   const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+passwordHash');
+   const matches= await bcrypt.compare(password,user?user.passwordHash:DUMMY_HASH);
+   if(!user || !matches){
+    return invalidLogin(res);
+   }
+   res.json({token: signToken(user),user});
+  }catch(err){
+    handleDbError(err,res,next);
+  }
+});
+
 app.get('/api/authors', async (req, res, next) => {
   try {
     const authors = await Author.find().sort({ name: 1 });
@@ -150,6 +175,11 @@ app.get('/api/authors', async (req, res, next) => {
     handleDbError(err, res, next);
   }
  });
+
+app.use('/api/me',requireAuth);
+app.get('/api/me', (req,res) =>{
+    res.json(req.user);
+});
 app.get('/api/authors/:id', validateID, async (req, res, next) => {
   try {
     const author = await Author.findById(req.params.id);
@@ -352,10 +382,10 @@ app.use('/api', (req,res) =>{
 });
 app.use((err,req,res,next) =>{
     if(err.type === 'entity.parse.failed'){
-        return res.status(400).json({error: "Invalid json"});
+        return res.status(400).json({error: "Request body is not valid JSON "});
     }
 console.error(err);
-res.status(500).json({error: "Somting went wrong"});
+res.status(500).json({error: "Something went wrong"});
 });
 
 
@@ -364,7 +394,7 @@ async function start() {
   try {
     await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 });
     console.log('Connected to MongoDB');
-    await Promise.all([Author.init(), Book.init()]);
+    await Promise.all([Author.init(), Book.init(), User.init()]);
     console.log('Indexes ready');
   } catch (err) {
     console.error(`Could not start: MongoDB at ${MONGODB_URI} failed (${err.message})`);
