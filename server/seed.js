@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
 import Author from './models/Author.js';
-import Book from './models/Book.js';
+import Book from './models/Books.js';
 import User from './models/User.js';
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/readinglist';
