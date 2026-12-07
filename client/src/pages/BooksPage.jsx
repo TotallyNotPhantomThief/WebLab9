@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
-import { getBooks, getStats, createBook, replaceBook, updateBook, deleteBook } from './api/books.js';
-import { getAuthors, createAuthor, deleteAuthor } from './api/authors.js';
-import Filters from './components/Filters.jsx';
-import BookList from './components/BookList.jsx';
-import BookForm from './components/BookForm.jsx';
-import AuthorPanel from './components/AuthorPanel.jsx';
-import Pagination from './components/Pagination.jsx';
-import ErrorMessage from './components/ErrorMessage.jsx';
-import Stats from './components/Stats.jsx';
-
+import { getBooks, getStats, createBook, replaceBook, updateBook, deleteBook } from '../api/books.js';
+import { getAuthors, createAuthor, deleteAuthor } from '../api/authors.js';
+import Filters from '../components/Filters.jsx';
+import BookList from '../components/BookList.jsx';
+import BookForm from '../components/BookForm.jsx';
+import AuthorPanel from '../components/AuthorPanel.jsx';
+import Pagination from '../components/Pagination.jsx';
+import ErrorMessage from '../components/ErrorMessage.jsx';
+import Stats from '../components/Stats.jsx';
 const PAGE_SIZE = 5; 
 
 export default function App() {
