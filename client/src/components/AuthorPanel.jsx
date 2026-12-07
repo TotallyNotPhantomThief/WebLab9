@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export default function AuthorPanel({ authors, busy, onAdd, onDelete }) {
+export default function AuthorPanel({ authors, busy, isAdmin, onAdd, onDelete }) {
   const [name, setName] = useState('');
   const [born, setBorn] = useState('');
 
@@ -38,9 +38,11 @@ export default function AuthorPanel({ authors, busy, onAdd, onDelete }) {
           <li key={author.id}>
             {author.name}
             {author.born ? ` (born ${author.born})` : ''}{' '}
+            {isAdmin&& (
             <button onClick={() => onDelete(author)} disabled={busy}>
               Delete
             </button>
+            )}
           </li>
         ))}
       </ul>

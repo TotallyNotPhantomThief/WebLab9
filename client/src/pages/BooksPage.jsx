@@ -8,9 +8,12 @@ import AuthorPanel from '../components/AuthorPanel.jsx';
 import Pagination from '../components/Pagination.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 import Stats from '../components/Stats.jsx';
+import { useAuth } from '../AuthContext.jsx';
 const PAGE_SIZE = 5; 
 
 export default function App() {
+  const { user, logout } = useAuth();
+  const isAdmin = user.role === 'admin';
   const [books, setBooks] = useState([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState(null);
@@ -133,7 +136,10 @@ export default function App() {
   return (
     <div>
       <h1>Reading List</h1>
-
+       <p>
+        Signed in as {user.email} ({user.role}){' '}
+        <button onClick={logout}>Log out</button>
+      </p>
       <Stats stats={stats} />
 
       <ErrorMessage error={actionError} />
@@ -141,6 +147,7 @@ export default function App() {
       <AuthorPanel
         authors={authors}
         busy={busy}
+        isAdmin={isAdmin}
         onAdd={handleAddAuthor}
         onDelete={handleDeleteAuthor}
       />
