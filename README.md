@@ -147,3 +147,43 @@ using res.status(204).end()
 
 
 
+
+
+
+
+
+---------------------------------------------------------------------------------------------------------------------------------------------------
+## How to run
+1. `docker compose up -d`
+2. Server: `cd server`, copy `.env.example` to `.env` and fill in the values
+   (JWT_SECRET needs at least 32 characters), `npm install`, `npm run seed`, `npm run dev`
+3. Client: `cd client`, copy `.env.example` to `.env`, `npm install`, `npm run dev`
+4. Seed accounts: alice@example.com, bob@example.com (users) and admin@example.com (administrator);
+   the password is the SEED_PASSWORD from `server/.env`. `npm run seed-admin` creates an administrator
+   from ADMIN_EMAIL and ADMIN_PASSWORD.
+
+
+
+## Design notes
+**Why 72 bytes.** bcrypt only uses the first 72 bytes of a password, the rest is silently ignored.
+Rejecting longer passwords avoids two different passwords being accepted as the same one. It is
+counted in bytes, not characters, because some characters take several bytes.
+
+**Middleware order.** `requestLogger` is first so that every request is logged, including preflight
+and failed ones (it never logs the body or the Authorization header). `cors` and `express.json()` come
+before `requireAuth`, because the browser's preflight request carries no token and would otherwise get
+a 401. The public routes (register, login) are registered before `requireAuth`, which is applied to
+path prefixes (`/api/books`, `/api/authors`, `/api/stats`, `/api/me`), so a route added later under one of
+them is protected automatically. `requireRole` must run after `requireAuth` because it needs `req.user`,
+and before `validateID` so that a user who may not do the action learns nothing else. The `/api` 404
+fallback and the four-parameter error middleware come last.
+
+
+
+
+### 1.Order
+
+A preflight carries no Authorization header, so requireAuth answered
+401 without any CORS headers, and the browser never sent the real request. That is why cors and
+express.json() must come before requireAuth.
+
